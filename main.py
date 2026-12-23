@@ -7,6 +7,7 @@ The score in the answers is the cosine similarity between text and frame.
 """
 import argparse
 import json
+import re
 import time
 from pathlib import Path
 
@@ -124,6 +125,32 @@ def contact_sheet(rows, path):
     sheet.save(path, quality=90)
 
 
+def rank(model, processor, index, vectors, text):
+    """Return (score, frame position). Handles 'X after Y is/are gone'."""
+    match = re.match(r"(.+?)\bafter\b(.+?)\b(?:is|are|has|have) (?:gone|left)\W*$",
+                     text, re.IGNORECASE)
+    if not match:
+        scores = vectors @ embed_text(model, processor, text)
+        best = int(np.argmax(scores))
+        return float(scores[best]), best
+
+    action, gone = match.groups()
+    things = [vectors @ embed_text(model, processor, part.strip())
+              for part in re.split(r"\band\b|,", gone) if part.strip()]
+    ids, times = index["ids"], index["times"]
+    # The video in which the things to disappear are seen most clearly.
+    video = max(np.unique(ids),
+                key=lambda v: sum(s[ids == v].max() for s in things))
+    inside = np.flatnonzero(ids == video)
+    last_seen = max(times[inside[np.argmax(s[inside])]] for s in things)
+    later = inside[times[inside] > last_seen]
+    if len(later) == 0:
+        later = inside
+    scores = vectors @ embed_text(model, processor, action.strip())
+    best = int(later[np.argmax(scores[later])])
+    return float(scores[best]), best
+
+
 def search(index_dir, queries_file, out_file):
     index = np.load(Path(index_dir) / "index.npz")
     vectors = index["vectors"]
@@ -134,15 +161,14 @@ def search(index_dir, queries_file, out_file):
     answers, rows, latencies = [], [], []
     for query in queries:
         start = time.perf_counter()
-        scores = vectors @ embed_text(model, processor, query["text"])
-        best = int(np.argmax(scores))
+        score, best = rank(model, processor, index, vectors, query["text"])
         latencies.append(time.perf_counter() - start)
         answer = {
             "id": query["id"],
             "status": "FOUND",
             "video_id": str(index["ids"][best]),
             "time_s": round(float(index["times"][best]), 2),
-            "score": round(float(scores[best]), 4),
+            "score": round(score, 4),
         }
         answers.append(answer)
         label = (f"{answer['id']}  {answer['video_id']}  "
