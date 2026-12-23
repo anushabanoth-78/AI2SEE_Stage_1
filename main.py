@@ -50,6 +50,21 @@ def to_image(frame):
     return Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
 
+def views(image):
+    """The full frame, then 8 overlapping square tiles (4 across, 2 down)."""
+    width, height = image.size
+    side = round(height * 0.6)
+    boxes = [(int(x), int(y), int(x) + side, int(y) + side)
+             for y in np.linspace(0, height - side, 2).round()
+             for x in np.linspace(0, width - side, 4).round()]
+    return [image] + [image.crop(box) for box in boxes]
+
+
+def frame_scores(vectors, text_vector):
+    """A frame scores as high as its best view. vectors: (frames, views, dim)."""
+    return (vectors @ text_vector).max(axis=1)
+
+
 def sample_frames(path):
     """Yield (frame_number, time_in_seconds, image)."""
     video = cv2.VideoCapture(str(path))
@@ -75,23 +90,18 @@ def build_index(videos_dir, out_dir):
     model, processor = load_model()
 
     start = time.perf_counter()
-    vectors, ids, files, numbers, times, batch = [], [], [], [], [], []
+    vectors, ids, files, numbers, times = [], [], [], [], []
     for path in paths:
         for number, seconds, image in sample_frames(path):
-            batch.append(image)
+            vectors.append(embed_images(model, processor, views(image)))
             ids.append(path.stem)
             files.append(str(path.resolve()))
             numbers.append(number)
             times.append(seconds)
-            if len(batch) == 16:
-                vectors.append(embed_images(model, processor, batch))
-                batch = []
-    if batch:
-        vectors.append(embed_images(model, processor, batch))
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / "index.npz", vectors=np.vstack(vectors),
+    np.savez_compressed(out / "index.npz", vectors=np.stack(vectors),
                         ids=ids, files=files, numbers=numbers, times=times)
     stats = {
         "model": MODEL,
@@ -99,6 +109,7 @@ def build_index(videos_dir, out_dir):
         "device": DEVICE,
         "sample_seconds": SAMPLE_SECONDS,
         "frames": len(times),
+        "views_per_frame": len(vectors[0]),
         "index_bytes": (out / "index.npz").stat().st_size,
         "indexing_seconds": round(time.perf_counter() - start, 2),
     }
@@ -134,7 +145,7 @@ def search(index_dir, queries_file, out_file):
     answers, rows, latencies = [], [], []
     for query in queries:
         start = time.perf_counter()
-        scores = vectors @ embed_text(model, processor, query["text"])
+        scores = frame_scores(vectors, embed_text(model, processor, query["text"]))
         best = int(np.argmax(scores))
         latencies.append(time.perf_counter() - start)
         answer = {

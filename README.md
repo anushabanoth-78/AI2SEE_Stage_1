@@ -35,3 +35,22 @@ Weights revision: 3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268
 Q08 failed. My explanation: the dispensers look very small, so CLIP could not recognise them.
 Prediction: with tiling, Q08 will find the table in V3, but indexing time and index size may get worse.
 An AI assistant suggested the cause and the change. I checked the V3 video and agreed.
+
+## Stage 2: results after tiling
+Change: each sampled frame is searched as the full frame plus 8 overlapping tiles.
+Run: python main.py index --videos videos --out index_tiles
+Then: python main.py search --index index_tiles --queries queries_stage2.json --out after_answers.json
+Ranked frames: baseline_top5.json (before) and after_top5.json (after).
+
+Top result, checked by eye:
+- Fixed: Q08 (V4 11.5 s before, V3 33.0 s after), as predicted.
+- Regression: Q10 (correct at V3 0.0 s before, not clearly correct at V3 37.0 s after).
+- Look right: Q01-Q04, Q06, Q09.
+- Still wrong: Q05, Q11, Q13. Not clearly shown: Q07, Q12.
+
+Cost (CPU): indexing 54.49 s to 240.99 s; index 916,390 to 8,235,934 bytes;
+mean query latency 28.0 ms to 31.6 ms.
+Scores before and after are not directly comparable (best of 9 views).
+Limit: single frames cannot show actions such as getting up or reaching.
+Test: python test_tiles.py (checks tile coverage and best-view scoring).
+AI use: an AI assistant wrote the tiling code and test and helped check frames.
