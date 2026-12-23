@@ -9,3 +9,5 @@ __pycache__/
 *.npy
 *.faiss
 .ipynb_checkpoints/index/
+
+index/

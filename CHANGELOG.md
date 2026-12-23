@@ -1,0 +1,1 @@
+- Stage 1: CLIP baseline with 0.5 s frame sampling.
