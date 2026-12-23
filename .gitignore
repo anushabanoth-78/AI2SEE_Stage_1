@@ -8,4 +8,4 @@ data/*
 __pycache__/
 *.npy
 *.faiss
-.ipynb_checkpoints/
+.ipynb_checkpoints/index/
