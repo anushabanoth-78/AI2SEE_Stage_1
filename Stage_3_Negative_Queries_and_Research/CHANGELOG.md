@@ -1,0 +1,3 @@
+- Stage 1: CLIP baseline with 0.5 s frame sampling.
+- Stage 2: full frame plus 8 tiles per sample; Q08 fixed, Q10 regressed.
+- Stage 3: NOT_FOUND rule; rejects 2/4 absent, loses 3/16 labelled present; query time about 51 ms to 433 ms.

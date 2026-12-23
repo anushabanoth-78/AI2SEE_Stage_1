@@ -1,0 +1,13 @@
+data/*
+!data/README.md
+*.mp4
+*.avi
+*.mov
+*.mkv
+.env
+__pycache__/
+*.npy
+*.faiss
+.ipynb_checkpoints/index/
+
+index/

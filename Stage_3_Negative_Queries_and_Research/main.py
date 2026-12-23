@@ -7,13 +7,13 @@ The score in the answers is the cosine similarity between text and frame.
 """
 import argparse
 import json
-import re
 import time
 from pathlib import Path
 
 import cv2
 import numpy as np
 import torch
+import reject
 from PIL import Image, ImageDraw
 from transformers import CLIPModel, CLIPProcessor
 
@@ -51,6 +51,21 @@ def to_image(frame):
     return Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
 
+def views(image):
+    """The full frame, then 8 overlapping square tiles (4 across, 2 down)."""
+    width, height = image.size
+    side = round(height * 0.6)
+    boxes = [(int(x), int(y), int(x) + side, int(y) + side)
+             for y in np.linspace(0, height - side, 2).round()
+             for x in np.linspace(0, width - side, 4).round()]
+    return [image] + [image.crop(box) for box in boxes]
+
+
+def frame_scores(vectors, text_vector):
+    """A frame scores as high as its best view. vectors: (frames, views, dim)."""
+    return (vectors @ text_vector).max(axis=1)
+
+
 def sample_frames(path):
     """Yield (frame_number, time_in_seconds, image)."""
     video = cv2.VideoCapture(str(path))
@@ -76,23 +91,18 @@ def build_index(videos_dir, out_dir):
     model, processor = load_model()
 
     start = time.perf_counter()
-    vectors, ids, files, numbers, times, batch = [], [], [], [], [], []
+    vectors, ids, files, numbers, times = [], [], [], [], []
     for path in paths:
         for number, seconds, image in sample_frames(path):
-            batch.append(image)
+            vectors.append(embed_images(model, processor, views(image)))
             ids.append(path.stem)
             files.append(str(path.resolve()))
             numbers.append(number)
             times.append(seconds)
-            if len(batch) == 16:
-                vectors.append(embed_images(model, processor, batch))
-                batch = []
-    if batch:
-        vectors.append(embed_images(model, processor, batch))
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / "index.npz", vectors=np.vstack(vectors),
+    np.savez_compressed(out / "index.npz", vectors=np.stack(vectors),
                         ids=ids, files=files, numbers=numbers, times=times)
     stats = {
         "model": MODEL,
@@ -100,6 +110,7 @@ def build_index(videos_dir, out_dir):
         "device": DEVICE,
         "sample_seconds": SAMPLE_SECONDS,
         "frames": len(times),
+        "views_per_frame": len(vectors[0]),
         "index_bytes": (out / "index.npz").stat().st_size,
         "indexing_seconds": round(time.perf_counter() - start, 2),
     }
@@ -125,32 +136,6 @@ def contact_sheet(rows, path):
     sheet.save(path, quality=90)
 
 
-def rank(model, processor, index, vectors, text):
-    """Return (score, frame position). Handles 'X after Y is/are gone'."""
-    match = re.match(r"(.+?)\bafter\b(.+?)\b(?:is|are|has|have) (?:gone|left)\W*$",
-                     text, re.IGNORECASE)
-    if not match:
-        scores = vectors @ embed_text(model, processor, text)
-        best = int(np.argmax(scores))
-        return float(scores[best]), best
-
-    action, gone = match.groups()
-    things = [vectors @ embed_text(model, processor, part.strip())
-              for part in re.split(r"\band\b|,", gone) if part.strip()]
-    ids, times = index["ids"], index["times"]
-    # The video in which the things to disappear are seen most clearly.
-    video = max(np.unique(ids),
-                key=lambda v: sum(s[ids == v].max() for s in things))
-    inside = np.flatnonzero(ids == video)
-    last_seen = max(times[inside[np.argmax(s[inside])]] for s in things)
-    later = inside[times[inside] > last_seen]
-    if len(later) == 0:
-        later = inside
-    scores = vectors @ embed_text(model, processor, action.strip())
-    best = int(later[np.argmax(scores[later])])
-    return float(scores[best]), best
-
-
 def search(index_dir, queries_file, out_file):
     index = np.load(Path(index_dir) / "index.npz")
     vectors = index["vectors"]
@@ -161,19 +146,26 @@ def search(index_dir, queries_file, out_file):
     answers, rows, latencies = [], [], []
     for query in queries:
         start = time.perf_counter()
-        score, best = rank(model, processor, index, vectors, query["text"])
-        latencies.append(time.perf_counter() - start)
+        scores = frame_scores(vectors, embed_text(model, processor, query["text"]))
+        best = int(np.argmax(scores))
         answer = {
             "id": query["id"],
             "status": "FOUND",
             "video_id": str(index["ids"][best]),
             "time_s": round(float(index["times"][best]), 2),
-            "score": round(score, 4),
+            "score": round(float(scores[best]), 4),
         }
         answers.append(answer)
         label = (f"{answer['id']}  {answer['video_id']}  "
                  f"t={answer['time_s']}s  score={answer['score']}")
         rows.append((label, str(index["files"][best]), int(index["numbers"][best])))
+        encode = lambda t: embed_text(model, processor, t)
+        if not reject.is_found(encode, vectors[best], query["text"],
+                               float(scores[best])):
+            answers[-1] = {"id": query["id"], "status": "NOT_FOUND"}
+            label = "NOT_FOUND " + label
+            rows[-1] = (label, rows[-1][1], rows[-1][2])
+        latencies.append(time.perf_counter() - start)
         print(label)
 
     Path(out_file).write_text(json.dumps(answers, indent=2))

@@ -1,0 +1,2 @@
+- Stage 1: CLIP baseline with 0.5 s frame sampling.
+- Stage 2: full frame plus 8 tiles per sample; Q08 fixed, Q10 regressed.
