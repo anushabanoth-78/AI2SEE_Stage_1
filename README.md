@@ -1,4 +1,3 @@
-cat > README.md <<'EOF'
 # AI2SEE Stage 1: Natural-language video search
 
 ## Setup and run
@@ -30,13 +29,4 @@ The submitted answers are the unchanged baseline output.
 - Decision: keep the baseline and treat event order as a later improvement.
 
 Footage attribution: see CREDIT.txt.
-EOF
-echo "Weights revision: $(cat ~/.cache/huggingface/hub/models--openai--clip-vit-base-patch32/refs/main)" >> README.md
-echo "- Stage 1: CLIP baseline with 0.5 s frame sampling." > CHANGELOG.md
-git rm -r --cached index
-printf '\nindex/\n' >> .gitignore
-git add .gitignore README.md CHANGELOG.md
-git commit -m "Add README and changelog, stop tracking generated index"
-git push
-git ls-files
-git rev-parse HEAD
+Weights revision: 3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268
