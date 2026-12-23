@@ -1,0 +1,9 @@
+{
+  "model": "openai/clip-vit-base-patch32",
+  "weights_revision": null,
+  "device": "cpu",
+  "sample_seconds": 0.5,
+  "frames": 240,
+  "index_bytes": 458836,
+  "indexing_seconds": 27.39
+}
