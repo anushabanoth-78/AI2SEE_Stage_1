@@ -1,0 +1,8 @@
+{
+  "queries": 24,
+  "passes": 3,
+  "cold_start_s": 9.75,
+  "warm_median_ms": 166.7,
+  "warm_p95_ms": 318.2,
+  "text_cache": false
+}
