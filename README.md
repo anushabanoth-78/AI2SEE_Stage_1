@@ -30,3 +30,8 @@ The submitted answers are the unchanged baseline output.
 
 Footage attribution: see CREDIT.txt.
 Weights revision: 3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268
+
+## Stage 2: prediction (written before the change)
+Q08 failed. My explanation: the dispensers look very small, so CLIP could not recognise them.
+Prediction: with tiling, Q08 will find the table in V3, but indexing time and index size may get worse.
+An AI assistant suggested the cause and the change. I checked the V3 video and agreed.
