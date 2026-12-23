@@ -13,6 +13,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import torch
+import reject
 from PIL import Image, ImageDraw
 from transformers import CLIPModel, CLIPProcessor
 
@@ -147,7 +148,6 @@ def search(index_dir, queries_file, out_file):
         start = time.perf_counter()
         scores = frame_scores(vectors, embed_text(model, processor, query["text"]))
         best = int(np.argmax(scores))
-        latencies.append(time.perf_counter() - start)
         answer = {
             "id": query["id"],
             "status": "FOUND",
@@ -159,6 +159,13 @@ def search(index_dir, queries_file, out_file):
         label = (f"{answer['id']}  {answer['video_id']}  "
                  f"t={answer['time_s']}s  score={answer['score']}")
         rows.append((label, str(index["files"][best]), int(index["numbers"][best])))
+        encode = lambda t: embed_text(model, processor, t)
+        if not reject.is_found(encode, vectors[best], query["text"],
+                               float(scores[best])):
+            answers[-1] = {"id": query["id"], "status": "NOT_FOUND"}
+            label = "NOT_FOUND " + label
+            rows[-1] = (label, rows[-1][1], rows[-1][2])
+        latencies.append(time.perf_counter() - start)
         print(label)
 
     Path(out_file).write_text(json.dumps(answers, indent=2))

@@ -54,3 +54,12 @@ Scores before and after are not directly comparable (best of 9 views).
 Limit: single frames cannot show actions such as getting up or reaching.
 Test: python test_tiles.py (checks tile coverage and best-view scoring).
 AI use: an AI assistant wrote the tiling code and test and helped check frames.
+
+## Stage 3: NOT_FOUND
+Rule, split, results and limits: see REJECTION_NOTES.md.
+Tune: python reject.py index_tiles queries_stage3.json labels.json
+Search: python main.py search --index index_tiles --queries queries_stage3.json --out answers.json
+Compare: before_answers.json (before) and answers.json (after).
+Tests: python test_tiles.py and python test_reject.py
+Agent log: AI assistance was used for code and analysis. An earlier six-question
+calibration plan (calibration.json) was not used; labels.json replaced it.
